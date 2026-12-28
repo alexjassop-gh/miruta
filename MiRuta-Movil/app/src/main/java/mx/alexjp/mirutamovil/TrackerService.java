@@ -24,11 +24,33 @@ public class TrackerService extends Service implements LocationListener {
     private TextView bubble;
     private WindowManager.LayoutParams params;
     private Handler handler;
-    private boolean subscribed=false;
+    private boolean subscribed=false,observing=false;
+    private UsageObserver observer;
+    private final TripObservation logic=new TripObservation();
+    private TripObservation.Hint hint=TripObservation.Hint.NONE;
+    private final Runnable observeTick=new Runnable(){public void run(){
+        if(!running)return;
+        long now=System.currentTimeMillis();
+        boolean ok=UsageObserver.enabled(TrackerService.this)&&UsageObserver.allowed(TrackerService.this);
+        if(ok&&!observing){observer.reset(now);logic.reset();hint=TripObservation.Hint.NONE;}
+        if(ok)try{
+            observer.poll(now,(app,t)->{
+                db.observe(t,"APP_"+app.name());
+                TripObservation.Hint old=hint;
+                hint=logic.transition(app,t,db.activeTrip()!=0);
+                if(hint!=old&&hint!=TripObservation.Hint.NONE)db.observe(t,"HINT_"+hint.name());
+                updateUi();
+            });
+            hint=logic.current(now);
+        }catch(RuntimeException ignored){logic.reset();hint=TripObservation.Hint.NONE;observer.reset(now);}
+        else if(observing){logic.reset();hint=TripObservation.Hint.NONE;updateUi();}
+        observing=ok;
+        handler.postDelayed(this,2500);
+    }};
     private final Runnable refresh=new Runnable(){public void run(){if(running){updateUi();handler.postDelayed(this,5000);}}};
     @Override public void onCreate(){
         super.onCreate();db=new RouteDb(this);handler=new Handler(Looper.getMainLooper());
-        lm=getSystemService(LocationManager.class);wm=getSystemService(WindowManager.class);
+        lm=getSystemService(LocationManager.class);wm=getSystemService(WindowManager.class);observer=new UsageObserver(this);
         getSystemService(NotificationManager.class).createNotificationChannel(new NotificationChannel("track","Registro GPS de MiRuta",NotificationManager.IMPORTANCE_LOW));
     }
     @Override public int onStartCommand(Intent i,int flags,int startId){
@@ -40,7 +62,7 @@ public class TrackerService extends Service implements LocationListener {
                 if(Build.VERSION.SDK_INT>=29)startForeground(10,notification("Iniciando GPS"),ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION);
                 else startForeground(10,notification("Iniciando GPS"));
             }catch(RuntimeException e){stopSelf();return START_NOT_STICKY;}
-            running=true;subscribe();showBubble();handler.post(refresh);
+            running=true;subscribe();showBubble();handler.post(refresh);handler.post(observeTick);
         }
         if(NEXT.equals(action))change(NEXT);
         else if(FINISH.equals(action))change(FINISH);
@@ -64,7 +86,7 @@ public class TrackerService extends Service implements LocationListener {
     @Override public void onStatusChanged(String p,int status,Bundle extras){}
     private void change(String action){
         boolean ok=NEXT.equals(action)?db.next():db.finish(CANCEL.equals(action));
-        if(ok){try{Vibrator v=getSystemService(Vibrator.class);if(v!=null)v.vibrate(VibrationEffect.createOneShot(CANCEL.equals(action)?180:50,VibrationEffect.DEFAULT_AMPLITUDE));}catch(Exception ignored){}
+        if(ok){logic.manual();hint=TripObservation.Hint.NONE;try{Vibrator v=getSystemService(Vibrator.class);if(v!=null)v.vibrate(VibrationEffect.createOneShot(CANCEL.equals(action)?180:50,VibrationEffect.DEFAULT_AMPLITUDE));}catch(Exception ignored){}
             if(CANCEL.equals(action))Toast.makeText(this,"Viaje cancelado · GPS conservado",Toast.LENGTH_SHORT).show();}
         updateUi();
     }
@@ -116,10 +138,10 @@ public class TrackerService extends Service implements LocationListener {
         boolean gps=System.currentTimeMillis()-db.lastPoint(j)<30000;
         String caption=active?"Viaje "+count:count+" viajes";
         if(bubble!=null){
-            bubble.setText((active?"V"+count:"+"+(count+1))+"\n"+(gps?"GPS":"SIN GPS"));
-            GradientDrawable shape=new GradientDrawable();shape.setColor(Color.parseColor(active?"#176D55":"#263A50"));shape.setCornerRadius(dp(24));shape.setStroke(dp(2),Color.parseColor(gps?"#59DDB7":"#F4B96F"));bubble.setBackground(shape);
+            bubble.setText((active?"V"+count:"+"+(count+1))+"\n"+(!gps?"SIN GPS":hint==TripObservation.Hint.END?"¿FIN?":hint==TripObservation.Hint.START?"¿INICIO?":"GPS"));
+            GradientDrawable shape=new GradientDrawable();shape.setColor(Color.parseColor(hint==TripObservation.Hint.END?"#92530B":hint==TripObservation.Hint.START?"#1259B7":active?"#176D55":"#263A50"));shape.setCornerRadius(dp(24));shape.setStroke(dp(2),Color.parseColor(gps?"#59DDB7":"#F4B96F"));bubble.setBackground(shape);
         }
-        getSystemService(NotificationManager.class).notify(10,notification(caption+(gps?" · GPS":" · sin señal reciente")));
+        getSystemService(NotificationManager.class).notify(10,notification(caption+(gps?" · GPS":" · sin señal reciente")+(hint==TripObservation.Hint.END?" · posible llegada":hint==TripObservation.Hint.START?" · posible inicio":"")));
     }
     @Override public void onDestroy(){
         running=false;if(handler!=null)handler.removeCallbacksAndMessages(null);
