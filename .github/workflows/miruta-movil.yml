@@ -1,7 +1,7 @@
 name: Build MiRuta Movil
 on:
   push:
-    branches: [miruta-movil-v0.2]
+    branches: [miruta-movil-v0.3]
   workflow_dispatch:
 permissions:
   contents: read
@@ -19,33 +19,34 @@ jobs:
           gradle-version: '8.9'
       - uses: android-actions/setup-android@v3
         with:
-          packages: 'platform-tools'
+          packages: platform-tools
       - name: SDK
         run: sdkmanager "platforms;android-35" "build-tools;35.0.0"
       - name: Test GPS math
         working-directory: MiRuta-Movil
         run: |
           mkdir -p /tmp/miruta-test
-          javac -d /tmp/miruta-test app/src/main/java/mx/alexjp/mirutamovil/TrackMath.java tests/TrackMathTest.java app/src/main/java/mx/alexjp/mirutamovil/TripObservation.java tests/TripObservationTest.java
+          javac -d /tmp/miruta-test app/src/main/java/mx/alexjp/mirutamovil/TrackMath.java tests/TrackMathTest.java app/src/main/java/mx/alexjp/mirutamovil/TripObservation.java tests/TripObservationTest.java app/src/main/java/mx/alexjp/mirutamovil/JourneyMath.java app/src/main/java/mx/alexjp/mirutamovil/PauseLogic.java tests/JourneyMathTest.java
           java -cp /tmp/miruta-test mx.alexjp.mirutamovil.TrackMathTest
           java -cp /tmp/miruta-test mx.alexjp.mirutamovil.TripObservationTest
+          java -cp /tmp/miruta-test mx.alexjp.mirutamovil.JourneyMathTest
       - name: Build native app
         working-directory: MiRuta-Movil
         run: gradle --no-daemon :app:assembleDebug :app:assembleRelease
       - name: Verify APK signature and archive
         run: |
           mkdir -p out
-          cp MiRuta-Movil/app/build/outputs/apk/debug/app-debug.apk out/MiRuta-Movil-0.2.0-prueba.apk
-          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose --print-certs out/MiRuta-Movil-0.2.0-prueba.apk
-          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging out/MiRuta-Movil-0.2.0-prueba.apk
-          cp MiRuta-Movil/app/build/outputs/apk/release/app-release-unsigned.apk out/MiRuta-Movil-0.2.0-unsigned.apk
+          cp MiRuta-Movil/app/build/outputs/apk/debug/app-debug.apk out/MiRuta-Movil-0.3.0-prueba.apk
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose --print-certs out/MiRuta-Movil-0.3.0-prueba.apk
+          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging out/MiRuta-Movil-0.3.0-prueba.apk
+          cp MiRuta-Movil/app/build/outputs/apk/release/app-release-unsigned.apk out/MiRuta-Movil-0.3.0-unsigned.apk
       - name: Upload installable APK
         uses: actions/upload-artifact@v4
         with:
-          name: MiRuta-Movil-0.2.0-prueba
-          path: out/MiRuta-Movil-0.2.0-prueba.apk
+          name: MiRuta-Movil-0.3.0-prueba
+          path: out/MiRuta-Movil-0.3.0-prueba.apk
       - name: Upload unsigned APK for permanent signing
         uses: actions/upload-artifact@v4
         with:
-          name: MiRuta-Movil-0.2.0-unsigned
-          path: out/MiRuta-Movil-0.2.0-unsigned.apk
+          name: MiRuta-Movil-0.3.0-unsigned
+          path: out/MiRuta-Movil-0.3.0-unsigned.apk
