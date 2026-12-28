@@ -1,5 +1,11 @@
-# MiRuta Móvil 0.1.0
-Complemento independiente de AutoSound, para Android 8+ y el Galaxy S24. No incluye videos, datos de Uber ni información GPS real. Sin autorización de red ni de accesibilidad.
+# MiRuta Móvil 0.2.0 · calibración (beta)
+Complemento independiente de AutoSound, para Android 8+ y el Galaxy S24. No incluye videos, datos de Uber ni información GPS real. Sin autorización de red ni de accesibilidad. Permiso opcional de acceso de uso de apps.
+
+## Importante: instalación paralela
+La prueba 0.1 se firmó con una clave temporal de CI no recuperada. Esta beta usa el identificador mx.alexjp.mirutamovil.calibracion y el nombre visible MiRuta · Calibración. No modifica la anterior ni accede a su base privada. Exportar las jornadas antiguas antes de probar, finalizar la jornada antigua para no dejar dos GPS activos y no desinstalar la aplicación anterior. La firma de prueba no es todavía la firma permanente de producción.
+
+## Calibración (opcional)
+Activa observación; concede acceso de uso a MiRuta · Calibración. Solo durante jornada activa se registran etiquetas UBER/WAZE/OTHER y hora de cambios estables; nunca nombres de otras aplicaciones, capturas, textos de pantalla ni notificaciones. Azul ¿INICIO? indica un segundo tramo Waze tras vuelta a Uber, naranja ¿FIN? indica vuelta a Uber tras tramo Waze y viaje manual activo. Son heurísticas, no cierres/inicios automáticos, se extinguen en 90 s. Los gestos anteriores no cambian. Exportar calibración CSV desde historial genera eventos sin coordenadas, con hora local/UTC y referencia de viaje. Comparar con marcas manuales después de jornadas; puede perder cambios breves, y no mide ETA. Solo Uber/Waze, no DiDi. Los permisos son opcionales.
 
 ## Compilar
 Proyecto nativo Android (Java, Gradle 8.9, Android Gradle Plugin 8.7.3, SDK 35, JDK 17). Abrir esta carpeta en Android Studio, sincronizar Gradle, instalar SDK 35 si lo pide; Build > Build APK(s). Alternativa: con Gradle 8.9 en PATH, `gradle :app:assembleDebug`. APK: `app/build/outputs/apk/debug/app-debug.apk`. Las futuras actualizaciones deben estar firmadas con la misma clave; conservar la clave de depuración local.
