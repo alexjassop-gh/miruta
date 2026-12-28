@@ -24,7 +24,7 @@ public class MainActivity extends Activity {
     private long selected,exportJourney;
     private final Handler handler=new Handler(Looper.getMainLooper());
     private boolean visible;
-    private static final int LOCATION=10,NOTIFY=11,CSV=21,GPX=22;
+    private static final int LOCATION=10,NOTIFY=11,CSV=21,GPX=22,OBS=23;
     private static final int BG=Color.rgb(16,25,35), CARD=Color.rgb(26,42,57), MINT=Color.rgb(89,221,183), MUTED=Color.rgb(159,180,194);
     private final Runnable refresh=new Runnable(){public void run(){if(visible){updateStatus();handler.postDelayed(this,3000);}}};
     @Override public void onCreate(Bundle b){super.onCreate(b);db=new RouteDb(this);if(b!=null){selected=b.getLong("selected");exportJourney=b.getLong("export");}else selected=db.latestJourney();render();}
@@ -46,7 +46,7 @@ public class MainActivity extends Activity {
         ScrollView scroll=new ScrollView(this);scroll.setFillViewport(true);scroll.setBackgroundColor(BG);root=new LinearLayout(this);root.setOrientation(LinearLayout.VERTICAL);root.setPadding(dp(20),dp(30),dp(20),dp(32));scroll.addView(root);setContentView(scroll);
         if(Build.VERSION.SDK_INT>=30)scroll.setOnApplyWindowInsetsListener((v,i)->{android.graphics.Insets a=i.getInsets(WindowInsets.Type.systemBars());root.setPadding(dp(20)+a.left,dp(20)+a.top,dp(20)+a.right,dp(24)+a.bottom);return i;});
         root.addView(text("MiRuta Móvil",30,Color.WHITE,true));
-        root.addView(text("Registro de jornada · Uber / DiDi",15,MUTED,false));
+        root.addView(text("0.2 · Calibración de viajes Uber / Waze",15,MUTED,false));
         LinearLayout box=column(root);box.setPadding(dp(16),dp(13),dp(16),dp(13));box.setBackground(bg(CARD,18));
         status=text("",16,Color.WHITE,true);box.addView(status);updateStatus();
         long active=db.activeJourney();
@@ -54,6 +54,16 @@ public class MainActivity extends Activity {
         else if(!Settings.canDrawOverlays(this))button(root,"Permitir botón flotante",MINT,()->startActivity(new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION,Uri.parse("package:"+getPackageName()))),true);
         if(Build.VERSION.SDK_INT>=33&&checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)!=PackageManager.PERMISSION_GRANTED)
             button(root,"Permitir notificación de GPS",CARD,()->requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS},NOTIFY),true);
+        boolean obs=UsageObserver.enabled(this),allowed=UsageObserver.allowed(this);
+        button(root,obs?"Desactivar observación":"Activar observación Uber / Waze",obs?CARD:MINT,()->{
+            if(obs){getSharedPreferences(UsageObserver.PREF,MODE_PRIVATE).edit().putBoolean(UsageObserver.ENABLED,false).apply();render();}
+            else new AlertDialog.Builder(this).setTitle("Aprendizaje de viajes").setMessage("Registra solo la hora de cambios entre Uber, Waze y otras apps (sin identificar las demás). No lee pantallas, notificaciones ni mensajes. No inicia ni cierra viajes automáticamente.").setNegativeButton("Cancelar",null).setPositiveButton("Activar",(d,w)->{
+                getSharedPreferences(UsageObserver.PREF,MODE_PRIVATE).edit().putBoolean(UsageObserver.ENABLED,true).apply();
+                if(!UsageObserver.allowed(this))startActivity(new Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS));else render();
+            }).show();
+        },true);
+        if(obs&&!allowed)button(root,"Permitir acceso de uso de apps",MINT,()->startActivity(new Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS)),true);
+        root.addView(text(obs?(allowed?"Observación habilitada durante la jornada.":"Observación sin permiso: GPS y viajes manuales funcionan."):"Observación desactivada.",13,MUTED,false));
         if(!TrackerService.running){button(root,active==0?"Iniciar jornada y GPS":"Reanudar jornada y GPS",MINT,this::start,true);}
         if(active!=0){
             LinearLayout r=row(root);button(r,db.activeTrip()==0?"Iniciar viaje":"Siguiente viaje",MINT,()->trip(TrackerService.NEXT),false);button(r,"Cerrar viaje",CARD,()->trip(TrackerService.FINISH),false);
@@ -68,6 +78,7 @@ public class MainActivity extends Activity {
         TrackMath.Metrics m=db.metrics(journey);
         root.addView(text(String.format(Locale.US,"%.2f km · %s detenido (estimado) · %d puntos",m.meters/1000,duration(m.stoppedMs),db.pointCount(selected)),15,MINT,true));
         LinearLayout export=row(root);button(export,"CSV de viajes",CARD,()->export(CSV),false);button(export,"Ruta GPX",CARD,()->export(GPX),false);
+        button(root,"Exportar calibración CSV · "+db.observationCount(selected)+" cambios",CARD,()->export(OBS),true);
         button(root,"Agregar viaje olvidado",CARD,()->historical(journey),true);
         button(root,"Actualizar historial",CARD,this::render,true);
         List<RouteDb.Period> trips=db.trips(selected);
@@ -134,14 +145,14 @@ public class MainActivity extends Activity {
         if(date==null||pos.getIndex()!=input.length())throw new IllegalArgumentException();return date.getTime();
     }
     private void export(int request){
-        exportJourney=selected;Intent i=new Intent(Intent.ACTION_CREATE_DOCUMENT);i.addCategory(Intent.CATEGORY_OPENABLE);i.setType(request==CSV?"text/csv":"application/gpx+xml");
-        i.putExtra(Intent.EXTRA_TITLE,"MiRuta-jornada-"+selected+(request==CSV?"-viajes.csv":".gpx"));startActivityForResult(i,request);
+        exportJourney=selected;Intent i=new Intent(Intent.ACTION_CREATE_DOCUMENT);i.addCategory(Intent.CATEGORY_OPENABLE);i.setType(request==GPX?"application/gpx+xml":"text/csv");
+        i.putExtra(Intent.EXTRA_TITLE,"MiRuta-jornada-"+selected+(request==CSV?"-viajes.csv":request==OBS?"-calibracion.csv":".gpx"));startActivityForResult(i,request);
     }
     @Override protected void onActivityResult(int request,int result,Intent data){super.onActivityResult(request,result,data);
-        if(result!=RESULT_OK||data==null||data.getData()==null||exportJourney==0||(request!=CSV&&request!=GPX))return;
+        if(result!=RESULT_OK||data==null||data.getData()==null||exportJourney==0||(request!=CSV&&request!=GPX&&request!=OBS))return;
         final long j=exportJourney;final Uri uri=data.getData();final Context context=getApplicationContext();
         new Thread(()->{try(RouteDb e=new RouteDb(context);OutputStream out=context.getContentResolver().openOutputStream(uri);PrintWriter w=new PrintWriter(new OutputStreamWriter(out,StandardCharsets.UTF_8))){
-            if(request==CSV)Exports.csv(e,j,w);else Exports.gpx(e,j,w);w.flush();if(w.checkError())throw new IOException("Error de escritura");runOnUiThread(()->toast("Archivo exportado."));
+            if(request==CSV)Exports.csv(e,j,w);else if(request==OBS)Exports.observation(e,j,w);else Exports.gpx(e,j,w);w.flush();if(w.checkError())throw new IOException("Error de escritura");runOnUiThread(()->toast("Archivo exportado."));
         }catch(Exception e){runOnUiThread(()->toast("No se pudo exportar."));}}).start();
     }
     private void toast(String s){Toast.makeText(this,s,Toast.LENGTH_LONG).show();}
