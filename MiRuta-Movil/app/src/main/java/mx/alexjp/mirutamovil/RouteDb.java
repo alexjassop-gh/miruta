@@ -56,6 +56,15 @@ final class RouteDb extends SQLiteOpenHelper {
         ContentValues v=new ContentValues();v.put("end",t);v.put("status",status);
         d.update("trips",v,"id=?",new String[]{""+id});event(d,j,t,status,id);return true;
     }
+    void observe(long time,String kind){
+        SQLiteDatabase d=getWritableDatabase();long j=activeJourney(d);
+        if(j!=0&&time>=one(d,"SELECT start FROM journeys WHERE id=?",String.valueOf(j)))
+            event(d,j,time,kind,activeTrip(d,j));
+    }
+    Cursor observationEvents(long j){
+        return getReadableDatabase().rawQuery("SELECT t,kind,trip FROM events WHERE journey=? ORDER BY t,id",new String[]{""+j});
+    }
+    int observationCount(long j){return (int)one(getReadableDatabase(),"SELECT COUNT(*) FROM events WHERE journey=? AND kind LIKE 'APP_%'",String.valueOf(j));}
     boolean next(){SQLiteDatabase d=getWritableDatabase();d.beginTransaction();try{
         long j=activeJourney(d);if(j==0)return false;long t=System.currentTimeMillis();
         close(d,j,t,"DONE");open(d,j,t);d.setTransactionSuccessful();return true;
