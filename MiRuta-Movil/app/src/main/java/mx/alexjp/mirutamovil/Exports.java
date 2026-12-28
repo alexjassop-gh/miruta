@@ -18,6 +18,12 @@ final class Exports {
             w.printf(Locale.US,"%d,%s,%d,%s,%s,%s,%s,%s,%.2f,%.3f,%.2f,%.2f,%.2f%n",j,p.number==0?"":""+p.number,p.id,p.state,local(p.start),local(end),iso(p.start),iso(end),duration/60000.0,m.meters/1000,m.movingMs/60000.0,m.stoppedMs/60000.0,Math.max(0,duration-m.coveredMs)/60000.0);
         }
     }
+    static void observation(RouteDb db,long j,PrintWriter w){
+        w.println("jornada,hora_local,hora_utc,evento,viaje_id");
+        try(Cursor c=db.observationEvents(j)){
+            while(c.moveToNext()){long t=c.getLong(0);w.printf(Locale.US,"%d,%s,%s,%s,%d%n",j,local(t),iso(t),c.getString(1),c.getLong(2));}
+        }
+    }
     static void gpx(RouteDb db,long j,PrintWriter w){
         w.println("<?xml version=\"1.0\" encoding=\"UTF-8\"?><gpx version=\"1.1\" creator=\"MiRuta Movil\" xmlns=\"http://www.topografix.com/GPX/1/1\"><trk><name>Jornada "+j+"</name>");
         long prev=0;
